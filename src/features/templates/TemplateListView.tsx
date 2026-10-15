@@ -71,6 +71,7 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
         const mapFreq: Record<string, { label: string; color: string }> = {
           EVENT: { label: 'Phát sinh', color: 'purple' },
           EVERY_3_WORKING_DAYS: { label: '3 ngày', color: 'cyan' },
+          DAILY: { label: 'Hàng ngày', color: 'blue' },
           SEMI_MONTHLY: { label: 'Bán nguyệt (15 ngày)', color: 'orange' },
           MONTHLY: { label: 'Hàng tháng', color: 'green' },
           ANNUAL: { label: 'Hàng năm', color: 'gold' },

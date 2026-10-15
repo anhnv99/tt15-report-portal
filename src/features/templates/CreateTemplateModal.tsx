@@ -294,6 +294,7 @@ export const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                 options={[
                   { value: 'EVENT', label: 'Theo sự kiện phát sinh' },
                   { value: 'EVERY_3_WORKING_DAYS', label: 'Định kỳ 3 ngày làm việc' },
+                  { value: 'DAILY', label: 'Định kỳ hàng ngày' },
                   { value: 'SEMI_MONTHLY', label: 'Định kỳ bán nguyệt (15 ngày)' },
                   { value: 'MONTHLY', label: 'Định kỳ hàng tháng' },
                   { value: 'ANNUAL', label: 'Định kỳ hàng năm' },
