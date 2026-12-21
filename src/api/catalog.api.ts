@@ -8,13 +8,20 @@ import type {
   ReportTemplateRule,
 } from '@/types';
 
+const normalizeDataPeriod = (p: any): DataPeriod => ({
+  ...p,
+  closed: typeof p?.closed === 'boolean' ? p.closed : p?.open === false,
+});
+
 export const catalogApi = {
   // Data Periods
   getDataPeriods: () =>
-    apiClient.get<any, DataPeriod[]>('/catalog/data-periods/options'),
+    apiClient
+      .get<any, DataPeriod[]>('/catalog/data-periods/options')
+      .then((list) => (list || []).map(normalizeDataPeriod)),
 
   getDataPeriodByCode: (code: string) =>
-    apiClient.get<any, DataPeriod>(`/catalog/data-periods/${code}`),
+    apiClient.get<any, DataPeriod>(`/catalog/data-periods/${code}`).then(normalizeDataPeriod),
 
   createDataPeriod: (data: {
     code: string;
@@ -22,13 +29,13 @@ export const catalogApi = {
     loaiKyDuLieuId: number;
     startDate: string;
     endDate: string;
-  }) => apiClient.post<any, DataPeriod>('/catalog/data-periods', data),
+  }) => apiClient.post<any, DataPeriod>('/catalog/data-periods', data).then(normalizeDataPeriod),
 
   closeDataPeriod: (code: string) =>
-    apiClient.patch<any, DataPeriod>(`/catalog/data-periods/${code}/close`),
+    apiClient.patch<any, DataPeriod>(`/catalog/data-periods/${code}/close`).then(normalizeDataPeriod),
 
   openDataPeriod: (code: string) =>
-    apiClient.patch<any, DataPeriod>(`/catalog/data-periods/${code}/open`),
+    apiClient.patch<any, DataPeriod>(`/catalog/data-periods/${code}/open`).then(normalizeDataPeriod),
 
   generatePeriodsForTemplate: (data: {
     reportCode: string;

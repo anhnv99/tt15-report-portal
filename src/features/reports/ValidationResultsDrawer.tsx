@@ -117,7 +117,7 @@ export const ValidationResultsDrawer: React.FC<ValidationResultsDrawerProps> = (
           <Table
             columns={columns}
             dataSource={results}
-            rowKey="id"
+            rowKey={(r, idx) => r.id || `${r.aggregationId}-${r.ruleCode}-${r.rowNumber ?? 'n'}-${r.fieldCode ?? 'f'}-${idx}`}
             pagination={{ pageSize: 10 }}
             size="small"
           />

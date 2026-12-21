@@ -27,8 +27,10 @@ export const biIntegrationApi = {
     });
   },
 
-  seedG04964: async (kdlId: number): Promise<{ rowCount: number; sheetCount: number }> =>
-    apiClient.post<any, { rowCount: number; sheetCount: number }>('/integrations/bi/seed-g04964', null, { params: { kdlId } }),
+  seedSbv: async (reportCode: string, kdlId: number): Promise<{ rowCount: number; sheetCount: number }> =>
+    apiClient.post<any, { rowCount: number; sheetCount: number }>('/integrations/bi/seed-sbv', null, {
+      params: { reportCode, kdlId },
+    }),
 
   notifyReady: async (payload: {
     kdlId: number;

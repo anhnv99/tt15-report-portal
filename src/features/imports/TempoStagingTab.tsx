@@ -25,8 +25,9 @@ import {
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { importApi } from '@/api/import.api';
+import { catalogApi } from '@/api/catalog.api';
 import { biIntegrationApi, type CtlBiEtlStatusDto } from '@/api/bi-integration.api';
-import type { DataPeriod } from '@/types';
+import type { DataPeriod, ReportTemplate } from '@/types';
 
 const { Text, Title } = Typography;
 
@@ -47,12 +48,13 @@ export const TempoStagingTab: React.FC<TempoStagingTabProps> = ({ periods, onBat
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // BI Sync State
+  const [templates, setTemplates] = useState<ReportTemplate[]>([]);
   const [biStatuses, setBiStatuses] = useState<CtlBiEtlStatusDto[]>([]);
   const [selectedSyncPeriod, setSelectedSyncPeriod] = useState<number | undefined>(undefined);
   const [selectedSyncReport, setSelectedSyncReport] = useState<string>('D10');
   const [syncing, setSyncing] = useState<boolean>(false);
   const [syncingAndApproving, setSyncingAndApproving] = useState<boolean>(false);
-  const [seedingG04964, setSeedingG04964] = useState<boolean>(false);
+  const [seedingSbv, setSeedingSbv] = useState<boolean>(false);
 
   // Preview Drawer
   const [previewDrawerOpen, setPreviewDrawerOpen] = useState(false);
@@ -63,7 +65,24 @@ export const TempoStagingTab: React.FC<TempoStagingTabProps> = ({ periods, onBat
   useEffect(() => {
     loadTempoTables();
     loadBiStatuses();
+    loadTemplates();
   }, []);
+
+  const loadTemplates = async () => {
+    try {
+      const list = await catalogApi.getReportTemplates();
+      const activeList = (list || []).filter((t) => t.isActive !== false);
+      setTemplates(activeList);
+      if (activeList.length > 0 && !activeList.some((t) => t.reportCode === selectedSyncReport)) {
+        setSelectedSyncReport(activeList[0].reportCode);
+      }
+    } catch (err) {
+      console.error('Error loading report templates:', err);
+    }
+  };
+
+  const selectedTemplateObj = templates.find((t) => t.reportCode === selectedSyncReport);
+  const isSelectedSbv = (selectedTemplateObj?.targetDestination || '').toUpperCase() === 'SBV';
 
   const loadTempoTables = async () => {
     try {
@@ -137,21 +156,23 @@ export const TempoStagingTab: React.FC<TempoStagingTabProps> = ({ periods, onBat
     }
   };
 
-  const handleSeedG04964 = async () => {
+  const handleSeedSbv = async () => {
     const kdlId = selectedSyncPeriod || (periods && periods.length > 0 ? periods[0].id : undefined);
     if (!kdlId) {
-      message.warning('Vui lòng chọn kỳ dữ liệu để seed tempo G04964');
+      message.warning(`Vui lòng chọn kỳ dữ liệu để seed tempo ${selectedSyncReport}`);
       return;
     }
     try {
-      setSeedingG04964(true);
-      const result = await biIntegrationApi.seedG04964(kdlId);
-      message.success(`Đã seed ${result.rowCount.toLocaleString()} ô tempo G04964 trên ${result.sheetCount} sheet. Có thể đồng bộ và duyệt lô ngay.`);
+      setSeedingSbv(true);
+      const result = await biIntegrationApi.seedSbv(selectedSyncReport, kdlId);
+      message.success(
+        `Đã seed ${result.rowCount.toLocaleString()} ô tempo ${selectedSyncReport} trên ${result.sheetCount} sheet. Có thể đồng bộ và duyệt lô ngay.`
+      );
       await loadTempoTables();
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thể seed tempo G04964');
+      message.error(err?.response?.data?.message || `Không thể seed tempo ${selectedSyncReport}`);
     } finally {
-      setSeedingG04964(false);
+      setSeedingSbv(false);
     }
   };
 
@@ -322,16 +343,16 @@ export const TempoStagingTab: React.FC<TempoStagingTabProps> = ({ periods, onBat
               <Select
                 value={selectedSyncReport}
                 onChange={setSelectedSyncReport}
-                style={{ width: 110, textAlign: 'left' }}
-                options={[
-                  { label: 'Mẫu D10', value: 'D10' },
-                  { label: 'Mẫu D31', value: 'D31' },
-                  { label: 'Mẫu G04964 (SBV)', value: 'G04964' },
-                ]}
+                style={{ width: 170, textAlign: 'left' }}
+                showSearch
+                options={templates.map((t) => ({
+                  label: `${t.reportCode} (${t.targetDestination || 'CIC'})`,
+                  value: t.reportCode,
+                }))}
               />
-              {selectedSyncReport === 'G04964' && (
-                <Button loading={seedingG04964} onClick={handleSeedG04964}>
-                  Seed Tempo G04964
+              {isSelectedSbv && (
+                <Button loading={seedingSbv} onClick={handleSeedSbv}>
+                  Seed Tempo {selectedSyncReport}
                 </Button>
               )}
               <Button
@@ -363,13 +384,14 @@ export const TempoStagingTab: React.FC<TempoStagingTabProps> = ({ periods, onBat
             <Select
               value={selectedReportFilter}
               onChange={setSelectedReportFilter}
-              style={{ width: 160 }}
+              style={{ width: 180 }}
+              showSearch
               options={[
                 { label: 'Tất Cả Mẫu', value: 'ALL' },
-                { label: 'Báo Cáo D10', value: 'D10' },
-                { label: 'Báo Cáo D31', value: 'D31' },
-                { label: 'Báo Cáo D40', value: 'D40' },
-                { label: 'Báo Cáo G04964 (SBV)', value: 'G04964' },
+                ...templates.map((t) => ({
+                  label: `${t.reportCode} (${t.targetDestination || 'CIC'})`,
+                  value: t.reportCode,
+                })),
               ]}
             />
             <Input

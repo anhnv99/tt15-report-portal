@@ -3,6 +3,7 @@ import { Button, Card, Checkbox, Collapse, Input, InputNumber, Modal, Space, Tab
 import { CheckCircleOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { CicReportVersion } from '@/types';
 import { reportingApi } from '@/api/reporting.api';
+import { catalogApi } from '@/api/catalog.api';
 import { ContextualHelp } from '@/components/ContextualHelp';
 
 const { Text, Paragraph } = Typography;
@@ -40,28 +41,15 @@ export const ReportAdjustmentModal: React.FC<ReportAdjustmentModalProps> = ({ op
   const [formulaImportReviewed, setFormulaImportReviewed] = useState(false);
   const [formulaTranslations, setFormulaTranslations] = useState<FormulaTranslation[]>([]);
 
-  useEffect(() => {
-    if (open && version) {
-      setSheetCode(version.reportCode);
-      setValues({});
-      setFormulas([]);
-      setMappings([]);
-      setReason('');
-      setAdjustedBy(version.submittedBy || '');
-      setMappingImportReviewed(false);
-      setFormulaImportReviewed(false);
-      setFormulaTranslations([]);
-    }
-  }, [open, version]);
-
-  const loadSheet = async () => {
-    if (!version || !sheetCode.trim()) return message.warning('Nhập mã sheet/biểu mẫu cần điều chỉnh');
+  const loadSheetByCode = async (targetSheet: string) => {
+    const trimmed = targetSheet.trim();
+    if (!version || !trimmed) return message.warning('Nhập mã sheet/biểu mẫu cần điều chỉnh');
     try {
       setLoading(true);
       const [cells, configuredFormulas, configuredMappings] = await Promise.all([
-        reportingApi.getReportVersionCells(version.id, sheetCode.trim()),
-        reportingApi.getReportCalculationFormulas(version.reportCode, sheetCode.trim()),
-        reportingApi.getReportCellMappings(version.reportCode, sheetCode.trim()),
+        reportingApi.getReportVersionCells(version.id, trimmed),
+        reportingApi.getReportCalculationFormulas(version.reportCode, trimmed),
+        reportingApi.getReportCellMappings(version.reportCode, trimmed),
       ]);
       setValues(cells || {});
       setFormulas(configuredFormulas || []);
@@ -73,6 +61,45 @@ export const ReportAdjustmentModal: React.FC<ReportAdjustmentModalProps> = ({ op
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!open || !version) return;
+    let cancelled = false;
+    setValues({});
+    setFormulas([]);
+    setMappings([]);
+    setReason('');
+    setAdjustedBy(version.submittedBy || '');
+    setMappingImportReviewed(false);
+    setFormulaImportReviewed(false);
+    setFormulaTranslations([]);
+
+    const initSheet = async () => {
+      let resolvedSheet = version.reportCode;
+      try {
+        const tpl = await catalogApi.getReportTemplateByCode(version.reportCode);
+        if (tpl?.rootStructure) {
+          const parsed = typeof tpl.rootStructure === 'string' ? JSON.parse(tpl.rootStructure) : tpl.rootStructure;
+          const firstSheet = parsed?.sheets?.[0]?.sheetCode;
+          if (typeof firstSheet === 'string' && firstSheet.trim()) {
+            resolvedSheet = firstSheet.trim();
+          }
+        }
+      } catch {
+        // fallback to version.reportCode
+      }
+      if (cancelled) return;
+      setSheetCode(resolvedSheet);
+      await loadSheetByCode(resolvedSheet);
+    };
+
+    void initSheet();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, version]);
+
+  const loadSheet = async () => loadSheetByCode(sheetCode);
 
   const updateDetailCell = async (lineCode: string, columnCode: string, next: number | null) => {
     const nextValues = {

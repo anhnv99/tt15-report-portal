@@ -29,12 +29,16 @@ export const ReportFilterHeader: React.FC<ReportFilterHeaderProps> = ({
               onChange={onSelectTemplate}
               style={{ width: 340, textAlign: 'left' }}
               showSearch
-              optionFilterProp="children"
+              optionFilterProp="label"
             >
               {templates.map((t) => {
                 const profile = getTemplateDestinationProfile(t);
                 return (
-                  <Select.Option key={t.reportCode} value={t.reportCode}>
+                  <Select.Option
+                    key={t.reportCode}
+                    value={t.reportCode}
+                    label={`${profile.label} [${t.reportCode}] Mẫu ${t.templateNumber} - ${t.reportName}`}
+                  >
                     <Space>
                       <Tag color={profile.tagColor} style={{ fontWeight: 600, fontSize: 11, margin: 0 }}>
                         {profile.label}

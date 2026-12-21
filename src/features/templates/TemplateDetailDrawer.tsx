@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Drawer,
   Spin,
@@ -46,6 +46,11 @@ import {
 } from '@/features/imports/utils/multiSheetTemplateGenerator';
 import { getReportDestinationProfile } from '@/features/reporting-destinations/profiles';
 import { getTemplateDestinationProfile } from '@/features/reporting-destinations/resolveReportDestination';
+import {
+  SbvCellMappingTable,
+  type SbvCellMappingItem,
+  type SbvFormulaItem,
+} from './components/SbvCellMappingTable';
 
 const { Text } = Typography;
 
@@ -94,6 +99,9 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
     sheetCount: 0,
     failed: false,
   });
+  const [sbvCellMappings, setSbvCellMappings] = useState<SbvCellMappingItem[]>([]);
+  const [sbvFormulas, setSbvFormulas] = useState<SbvFormulaItem[]>([]);
+  const [sbvMappingsError, setSbvMappingsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (template) {
@@ -141,29 +149,51 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
     return resolveReportSheetConfig(template.reportCode, template, fields);
   }, [template, fields]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadSbvMappings = useCallback(async () => {
     if (!open || !template || !isSbv) {
       setExportMappingCoverage({ loading: false, count: 0, sheetCount: 0, failed: false });
-      return () => { cancelled = true; };
+      setSbvCellMappings([]);
+      setSbvFormulas([]);
+      setSbvMappingsError(null);
+      return;
     }
     setExportMappingCoverage((current) => ({ ...current, loading: true, failed: false }));
-    reportingApi.getReportCellMappings(template.reportCode)
-      .then((mappings) => {
-        if (!cancelled) {
-          setExportMappingCoverage({
-            loading: false,
-            count: mappings.length,
-            sheetCount: new Set(mappings.map((mapping) => mapping.sheetCode)).size,
-            failed: false,
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setExportMappingCoverage({ loading: false, count: 0, sheetCount: 0, failed: true });
+    setSbvMappingsError(null);
+    try {
+      const mappings = await reportingApi.getReportCellMappings(template.reportCode);
+      setSbvCellMappings(mappings);
+      const sheets = Array.from(new Set(mappings.map((m) => m.sheetCode)));
+      setExportMappingCoverage({
+        loading: false,
+        count: mappings.length,
+        sheetCount: sheets.length,
+        failed: false,
       });
-    return () => { cancelled = true; };
+      if (sheets.length > 0) {
+        try {
+          const formulaResults = await Promise.all(
+            sheets.map((s) => reportingApi.getReportCalculationFormulas(template.reportCode, s))
+          );
+          setSbvFormulas(formulaResults.flat());
+        } catch {
+          setSbvFormulas([]);
+        }
+      } else {
+        setSbvFormulas([]);
+      }
+    } catch {
+      setExportMappingCoverage({ loading: false, count: 0, sheetCount: 0, failed: true });
+      setSbvCellMappings([]);
+      setSbvFormulas([]);
+      setSbvMappingsError('Không thể kết nối API lấy danh sách tọa độ ô Excel.');
+    }
   }, [open, template, isSbv]);
+
+  useEffect(() => {
+    loadSbvMappings();
+  }, [loadSbvMappings]);
+
+  const effectiveSbvCount = fields.length > 0 ? fields.length : sbvCellMappings.length;
 
   const handleCopyJson = () => {
     const text = JSON.stringify(generatedDrawerJson, null, 2);
@@ -202,21 +232,14 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
   const handleOpenAddSbvRow = () => {
     setEditingSbvRow(null);
     sbvRowForm.resetFields();
-    const isCreditRisk =
-      (template?.reportCode || '').toUpperCase().startsWith('A') ||
-      (template?.reportName || '').toLowerCase().includes('tín dụng') ||
-      (template?.reportName || '').toLowerCase().includes('dư nợ') ||
-      (template?.reportName || '').toLowerCase().includes('nợ xấu') ||
-      (template?.reportName || '').toLowerCase().includes('giám sát') ||
-      (template?.reportName || '').toLowerCase().includes('qlgs');
 
     sbvRowForm.setFieldsValue({
       dataType: 'N',
       maxLength: 18,
       mandatory: true,
       jsonPath: `ROW_${String(fields.length + 7).padStart(2, '0')}:COL_D_I`,
-      stagingTable: isCreditRisk ? 'tempo_sbv_credit_risk' : 'tempo_sbv_candotk',
-      indicatorCode: isCreditRisk ? `${(template?.reportCode || 'A1').replace(/[^a-zA-Z0-9]/g, '_')}_01` : '',
+      stagingTable: 'tempo_sbv_balance',
+      indicatorCode: `${(template?.reportCode || 'SBV').replace(/[^a-zA-Z0-9]/g, '_')}_${String(fields.length + 1).padStart(2, '0')}`,
     });
     setSbvRowModalOpen(true);
   };
@@ -226,7 +249,7 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
     sbvRowForm.resetFields();
 
     let indicatorName = record.sourceReference || '';
-    let stagingTable = 'tempo_sbv_credit_risk';
+    let stagingTable = 'tempo_sbv_balance';
     if (record.sourceReference && record.sourceReference.includes(' - tempo_')) {
       const parts = record.sourceReference.split(' - ');
       indicatorName = parts[0];
@@ -254,8 +277,8 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
       setSavingRow(true);
 
       const combinedSource = values.indicatorName?.trim()
-        ? `${values.indicatorName.trim()} - ${values.stagingTable || 'tempo_sbv_credit_risk'}`
-        : (values.stagingTable || 'tempo_sbv_credit_risk');
+        ? `${values.indicatorName.trim()} - ${values.stagingTable || 'tempo_sbv_balance'}`
+        : (values.stagingTable || 'tempo_sbv_balance');
 
       const payload = {
         indicatorCode: values.indicatorCode.trim(),
@@ -474,7 +497,7 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
                     label: (
                       <Space>
                         <FileExcelOutlined style={{ color: '#16A34A' }} />
-                        <span>Mẫu Biểu & Mapping Excel NHNN (.xlsx) ({fields.length})</span>
+                        <span>Mẫu Biểu & Mapping Excel NHNN (.xlsx) ({effectiveSbvCount})</span>
                       </Space>
                     ),
                     children: (
@@ -508,7 +531,7 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                               <Space>
                                 <Text strong style={{ fontSize: 14 }}>
-                                  Bảng Ma Trận Dòng Chỉ Tiêu ({fields.length} dòng):
+                                  Bảng Ma Trận Dòng Chỉ Tiêu ({effectiveSbvCount} dòng):
                                 </Text>
                               </Space>
                               <Button
@@ -524,7 +547,15 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
                           }
                           size="small"
                         >
-                          {fields.length === 0 ? (
+                          {fields.length === 0 && (sbvCellMappings.length > 0 || exportMappingCoverage.loading || sbvMappingsError) ? (
+                            <SbvCellMappingTable
+                              mappings={sbvCellMappings}
+                              formulas={sbvFormulas}
+                              loading={exportMappingCoverage.loading}
+                              error={sbvMappingsError}
+                              onRetry={loadSbvMappings}
+                            />
+                          ) : fields.length === 0 ? (
                             <div style={{ padding: '28px 16px', textAlign: 'center', background: '#FAFAFA', borderRadius: 8, border: '1px dashed #D9D9D9' }}>
                               <div style={{
                                 display: 'inline-flex',
@@ -576,7 +607,7 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
                                       <div><Tag color="purple" style={{ fontWeight: 600 }}>Bước 3: Kết nối Staging</Tag></div>
                                       <Text strong style={{ fontSize: 13 }}>Ánh xạ bảng Staging</Text>
                                       <Text type="secondary" style={{ fontSize: 12 }}>
-                                        Liên kết bảng `tempo_sbv_credit_risk` hoặc `tempo_sbv_candotk` để tự động tính toán.
+                                        Liên kết bảng `tempo_sbv_balance` (hoặc bảng Staging theo từng chuyên đề) để tự động tính toán.
                                       </Text>
                                     </div>
                                   </Card>
@@ -643,7 +674,7 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
                                   width: 170,
                                   render: (s) => (
                                     <Tag color="cyan">
-                                      {s?.includes('tempo_') ? s.split(' - ')[1] : 'tempo_sbv_credit_risk'}
+                                      {s?.includes('tempo_') ? s.split(' - ')[1] : 'tempo_sbv_balance'}
                                     </Tag>
                                   ),
                                 },
@@ -983,11 +1014,9 @@ export const TemplateDetailDrawer: React.FC<TemplateDetailDrawerProps> = ({
               showSearch
               placeholder="Chọn bảng dữ liệu Staging ETL"
               options={[
+                { value: 'tempo_sbv_balance', label: 'tempo_sbv_balance (Bảng Staging SBV dùng chung theo Platform)' },
                 { value: 'tempo_sbv_credit_risk', label: 'tempo_sbv_credit_risk (Rủi ro tín dụng theo TT 41/2026/TT-NHNN)' },
                 { value: 'tempo_sbv_candotk', label: 'tempo_sbv_candotk (Cân đối tài khoản kế toán TT 35/2015)' },
-                { value: 'tempo_cic_credit_loan', label: 'tempo_cic_credit_loan (Quan hệ tín dụng cá nhân & DN)' },
-                { value: 'tempo_cic_contract', label: 'tempo_cic_contract (Hợp đồng tín dụng)' },
-                { value: 'tempo_cic_customer', label: 'tempo_cic_customer (Thông tin khách hàng CIF)' },
               ]}
             />
           </Form.Item>
