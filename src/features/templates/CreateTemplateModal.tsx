@@ -30,6 +30,7 @@ export const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
   const [form] = Form.useForm();
   const [periodTypes, setPeriodTypes] = useState<DataPeriodType[]>([]);
   const [periodTypesLoading, setPeriodTypesLoading] = useState(false);
+  const [periodTypesError, setPeriodTypesError] = useState<string | null>(null);
   const [targetDestination, setTargetDestination] = useState<string>('CIC');
   const [reportCodeVal, setReportCodeVal] = useState<string>('D10');
   const [showCustomNaming, setShowCustomNaming] = useState<boolean>(false);
@@ -73,13 +74,19 @@ export const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
   const loadPeriodTypes = async () => {
     try {
       setPeriodTypesLoading(true);
+      setPeriodTypesError(null);
       const types = await catalogApi.getDataPeriodTypes();
-      setPeriodTypes(types || []);
-      if (types && types.length > 0) {
-        form.setFieldValue('dataPeriodTypeId', types[0].id);
+      const safeTypes = Array.isArray(types) ? types : [];
+      setPeriodTypes(safeTypes);
+      if (safeTypes.length > 0 && !form.getFieldValue('dataPeriodTypeId')) {
+        form.setFieldValue('dataPeriodTypeId', safeTypes[0].id);
+      } else if (safeTypes.length === 0) {
+        setPeriodTypesError('Chưa có loại kỳ dữ liệu nào từ hệ thống.');
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error('Failed to load period types', e);
+      setPeriodTypes([]);
+      setPeriodTypesError(e?.response?.data?.message || 'Không tải được danh sách loại kỳ dữ liệu.');
     } finally {
       setPeriodTypesLoading(false);
     }
@@ -307,10 +314,27 @@ export const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
               name="dataPeriodTypeId"
               label="Loại Kỳ Dữ Liệu Tương Ứng"
               rules={[{ required: true, message: 'Vui lòng chọn loại kỳ' }]}
+              extra={
+                periodTypesError ? (
+                  <Space size={8}>
+                    <Text type="danger" style={{ fontSize: 12 }}>{periodTypesError}</Text>
+                    <Button type="link" size="small" style={{ padding: 0 }} onClick={loadPeriodTypes}>
+                      Thử lại
+                    </Button>
+                  </Space>
+                ) : undefined
+              }
             >
               <Select
                 loading={periodTypesLoading}
+                showSearch
+                optionFilterProp="label"
                 placeholder="Chọn loại kỳ dữ liệu"
+                notFoundContent={
+                  periodTypesLoading
+                    ? 'Đang tải loại kỳ dữ liệu...'
+                    : periodTypesError || 'Không có loại kỳ dữ liệu'
+                }
                 options={periodTypes.map((pt) => ({
                   value: pt.id,
                   label: `${pt.code} - ${pt.name}`,
