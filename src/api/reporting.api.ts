@@ -45,6 +45,11 @@ export const reportingApi = {
   getAggregationSources: (id: string) =>
     apiClient.get<any, AggregationSourceBatch[]>(`/report-aggregations/${id}/sources`),
 
+  getConsumedSourceBatches: (batchIds: string[]) =>
+    apiClient.get<any, Record<string, string>>('/report-aggregations/consumed-batches', {
+      params: { batchIds: batchIds.join(',') },
+    }),
+
   // Validations & Checks
   getValidationResults: (aggregationId: string) =>
     apiClient.get<any, ValidationResult[]>('/validation-results', {

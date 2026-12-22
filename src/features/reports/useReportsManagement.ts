@@ -227,7 +227,22 @@ export const useReportsManagement = () => {
         status: 'APPROVED',
         dataPeriodId: periodObj?.id,
       });
-      setApprovedBatches(batches || []);
+      if (batches && batches.length > 0) {
+        let consumedMap: Record<string, string> = {};
+        try {
+          consumedMap = await reportingApi.getConsumedSourceBatches(batches.map((b) => b.id)) || {};
+        } catch (consumedErr) {
+          console.error('Failed to load consumed source batches', consumedErr);
+        }
+        setApprovedBatches(
+          batches.map((b) => ({
+            ...b,
+            aggregatedByAggregationId: consumedMap[b.id],
+          }))
+        );
+      } else {
+        setApprovedBatches([]);
+      }
     } catch (err) {
       console.error(err);
     } finally {

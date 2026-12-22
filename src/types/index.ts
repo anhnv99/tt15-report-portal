@@ -123,6 +123,7 @@ export interface ImportBatch {
   submittedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+  aggregatedByAggregationId?: string;
 }
 
 export interface ImportApprovalEvent {
