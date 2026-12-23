@@ -262,14 +262,18 @@ export const useReportsManagement = () => {
     }
     try {
       setSubmittingManualAgg(true);
-      await reportingApi.createManualAggregation({
+      const created = await reportingApi.createManualAggregation({
         reportCode: selectedTemplate,
         dataPeriodId: periodObj.id,
         fromDate: periodObj.startDate,
         toDate: periodObj.endDate,
         sourceBatchIds: selectedBatchIds,
       });
-      message.success('Đã khởi tạo đợt tổng hợp thủ công thành công!');
+      if (created?.id) {
+        await reportingApi.startAggregation(created.id);
+        await reportingApi.completeAggregation(created.id);
+      }
+      message.success('Đã hoàn tất đợt tổng hợp thủ công thành công!');
       setManualAggModalOpen(false);
       loadReportData();
     } catch (err) {
@@ -327,15 +331,20 @@ export const useReportsManagement = () => {
   const handleRunRulesCheck = async (aggId: string) => {
     try {
       setLoading(true);
-      await catalogApi.executeRules({
-        ruleType: 'VALIDATION',
-        datasetCode: selectedTemplate,
+      const failures = await reportingApi.evaluateReportChecks({
+        aggregationId: aggId,
+        reportCode: selectedTemplate,
         values: {},
       });
-      message.success('Đã thực thi kiểm tra xong');
-      handleOpenValidation(aggId);
-    } catch (err) {
+      if (failures > 0) {
+        message.warning(`Đã kiểm tra xong: phát hiện ${failures} vi phạm`);
+      } else {
+        message.success('Đã thực thi kiểm tra thành công — không phát hiện vi phạm');
+      }
+      await handleOpenValidation(aggId);
+    } catch (err: any) {
       console.error(err);
+      message.error(err?.response?.data?.message || 'Không thể thực thi kiểm tra quy tắc');
     } finally {
       setLoading(false);
     }

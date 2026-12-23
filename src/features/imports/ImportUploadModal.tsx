@@ -101,13 +101,25 @@ export const ImportUploadModal: React.FC<ImportUploadModalProps> = ({
           <Row gutter={16}>
             <Col span={14}>
               <Form.Item label="Biểu Mẫu Báo Cáo Áp Dụng" required>
-                <Select value={uploadType} onChange={onTypeChange} showSearch optionFilterProp="children">
-                  {templates.map((t) => (
-                    <Select.Option key={t.reportCode} value={t.reportCode}>
-                      <Text strong style={{ color: '#003B95' }}>[{t.reportCode}]</Text> Mẫu {t.templateNumber} - {t.reportName}
-                    </Select.Option>
-                  ))}
-                </Select>
+                <Select
+                  value={uploadType}
+                  onChange={onTypeChange}
+                  showSearch={{
+                    filterOption: (input, option) =>
+                      String(option?.searchText ?? option?.value ?? '')
+                        .toLowerCase()
+                        .includes(input.trim().toLowerCase()),
+                  }}
+                  options={templates.map((t) => ({
+                    value: t.reportCode,
+                    searchText: `[${t.reportCode}] Mẫu ${t.templateNumber} - ${t.reportName}`,
+                    label: (
+                      <>
+                        <Text strong style={{ color: '#003B95' }}>[{t.reportCode}]</Text> Mẫu {t.templateNumber} - {t.reportName}
+                      </>
+                    ),
+                  }))}
+                />
               </Form.Item>
             </Col>
             <Col span={10}>
@@ -116,15 +128,21 @@ export const ImportUploadModal: React.FC<ImportUploadModalProps> = ({
                   value={uploadPeriodId}
                   onChange={onPeriodChange}
                   placeholder="Chọn kỳ dữ liệu"
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {periods.map((p) => (
-                    <Select.Option key={p.id} value={p.id}>
-                      {p.name} ({p.code})
-                    </Select.Option>
-                  ))}
-                </Select>
+                  showSearch={{
+                    filterOption: (input, option) =>
+                      String(option?.searchText ?? option?.label ?? '')
+                        .toLowerCase()
+                        .includes(input.trim().toLowerCase()),
+                  }}
+                  options={periods.map((p) => {
+                    const text = `${p.name} (${p.code})`;
+                    return {
+                      value: p.id,
+                      label: text,
+                      searchText: text,
+                    };
+                  })}
+                />
               </Form.Item>
             </Col>
           </Row>

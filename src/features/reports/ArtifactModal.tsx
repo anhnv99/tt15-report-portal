@@ -73,8 +73,21 @@ export const ArtifactModal: React.FC<ArtifactModalProps> = ({
       a.download = artifact.fileName;
       a.click();
       URL.revokeObjectURL(url);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      let errMsg = 'Không thể tải tệp báo cáo. Vui lòng thử Sinh Lại Tệp Đóng Gói.';
+      const errData = err?.response?.data;
+      if (errData instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await errData.text());
+          if (parsed?.message) errMsg = parsed.message;
+        } catch {
+          // keep default message
+        }
+      } else if (errData?.message) {
+        errMsg = errData.message;
+      }
+      message.error(errMsg);
     }
   };
 
